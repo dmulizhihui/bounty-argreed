@@ -1,13 +1,9 @@
-"""Read command-line options: flags, options that take a value, and the arguments left over."""
-
+"""Read command-line options."""
 
 class OptionError(Exception):
-    """An option that cannot be defined, or a command line that cannot be read."""
-
+    """An option cannot be defined or read."""
 
 class Option:
-    """One option. A flag is on or off; a value option takes one argument."""
-
     def __init__(self, name, short=None, value=False, default=None, help=""):
         if not name or name.startswith("-") or any(char in name for char in "= \t"):
             raise OptionError("invalid option name: %r" % (name,))
@@ -21,15 +17,12 @@ class Option:
 
     @property
     def key(self):
-        """The name the option's value is stored under: the long name with `-` as `_`."""
         return self.name.replace("-", "_")
 
     def metavar(self):
-        """The placeholder for the value in usage text."""
         return self.name.upper().replace("-", "_")
 
     def spelling(self):
-        """The option as usage text shows it, for example `-o, --output OUTPUT`."""
         text = "--" + self.name
         if self.short:
             text = "-%s, %s" % (self.short, text)
@@ -37,17 +30,13 @@ class Option:
             text += " " + self.metavar()
         return text
 
-
 class Parser:
-    """A set of options, and the code that reads a command line against them."""
-
     def __init__(self, prog, description=""):
         self.prog = prog
         self.description = description
         self.options = []
 
     def add_option(self, name, short=None, **settings):
-        """Define an option and return it. The settings are those of `Option`."""
         option = Option(name, short, **settings)
         for other in self.options:
             if other.key == option.key:
@@ -70,19 +59,12 @@ class Parser:
         raise OptionError("unknown option: -%s" % letter)
 
     def defaults(self):
-        """The value of every option before the command line is read."""
         return {option.key: option.default for option in self.options}
 
     def store(self, values, option, value):
         values[option.key] = value
 
     def parse(self, argv):
-        """Read `argv` (without the program name).
-
-        Returns `(values, rest)`: a dict with one entry per option, and the list
-        of arguments that are not options. Raises OptionError for a command
-        line that cannot be read.
-        """
         values = self.defaults()
         rest = []
         args = list(argv)
@@ -105,21 +87,28 @@ class Parser:
                     text = args.pop(0)
                 self.store(values, option, text)
             elif arg.startswith("-") and len(arg) > 1:
-                if len(arg) > 2:
-                    raise OptionError("unknown option: %s" % arg)
-                option = self.find_short(arg[1])
-                if not option.value:
-                    self.store(values, option, True)
-                    continue
-                if not args:
-                    raise OptionError("option -%s needs a value" % option.short)
-                self.store(values, option, args.pop(0))
+                letters = arg[1:]
+                offset = 0
+                while offset < len(letters):
+                    option = self.find_short(letters[offset])
+                    offset += 1
+                    if not option.value:
+                        self.store(values, option, True)
+                        continue
+                    if offset < len(letters):
+                        text = letters[offset:]
+                        offset = len(letters)
+                    else:
+                        if not args:
+                            raise OptionError("option -%s needs a value" % option.short)
+                        text = args.pop(0)
+                    self.store(values, option, text)
+                    break
             else:
                 rest.append(arg)
         return values, rest
 
     def usage(self):
-        """The help text: a usage line, the description, and one line per option."""
         lines = ["usage: %s [options] [args]" % self.prog]
         if self.description:
             lines += ["", self.description]
